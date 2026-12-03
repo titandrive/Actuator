@@ -936,6 +936,13 @@ class BindingsPage(QWidget):
     def add_row(self, columns: list[str], payload: dict) -> QTreeWidgetItem:
         item = QTreeWidgetItem(columns)
         item.setData(0, ROLE, payload)
+        b = payload.get("binding")
+        if b is not None and b.disabled:  # switched off: dimmed, and says so
+            dim = self.palette().placeholderText()
+            for col in range(len(columns)):
+                item.setForeground(col, dim)
+            item.setIcon(0, icons.lucide("circle-pause", dim.color().name()))
+            item.setToolTip(0, "Disabled. Right-click to enable it.")
         self.tree.addTopLevelItem(item)
         return item
 
@@ -2250,8 +2257,18 @@ class MainWindow(QMainWindow):
                                lambda: self._reset_button_name(src))
         if binding:
             menu.addSeparator()
+            if binding.disabled:
+                menu.addAction(icons.lucide("circle-play"), "Enable", lambda: self._set_disabled(binding, False))
+            else:
+                menu.addAction(icons.lucide("circle-pause"), "Disable", lambda: self._set_disabled(binding, True))
             menu.addAction(icons.icon("edit-delete"), "Delete", page.editor._delete)
         menu.exec(page.tree.viewport().mapToGlobal(pos))
+
+    def _set_disabled(self, binding: cfg.Binding, off: bool):
+        """Switch a binding off (kept in the config, commented out) or back on. Saved with Save."""
+        data = binding.data
+        self.config.set_disabled([binding], off)
+        self._refresh(lambda p: p.get("binding") is not None and p["binding"].data is data)
 
     def _copy_binding(self, item):
         p = item.data(0, ROLE) if item else None
@@ -2329,7 +2346,8 @@ class MainWindow(QMainWindow):
             name = button_name(btn)
             item = page.add_row([name, d.summary(b), self.config.labels.get(b.id, "")],
                                 {"title": f"{name} in {where}", "binding": b, "src": btn.src})
-            item.setToolTip(0, f"Sends {d.button_label(btn.src)}. Double-click or right-click to rename.")
+            item.setToolTip(0, ("Disabled. " if b.disabled else "")
+                            + f"Sends {d.button_label(btn.src)}. Double-click or right-click to rename.")
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         if gestures:
             if both:

@@ -133,6 +133,22 @@ class EditingTests(AppTest):
         self.assertFalse(self.w.dirty)
 
 
+class DisableUiTests(AppTest):
+    def test_disable_from_the_menu_dims_the_row(self):
+        self.pick("Factorio")
+        page = self.tab("Mouse")
+        row = self.select_row(page, "Forward")
+        self.w._set_disabled(row.data(0, self.ui.ROLE)["binding"], True)
+        APP.processEvents()
+        page = self.tab("Mouse")
+        row = next(r for r in page.rows() if r.text(0) == "Forward")
+        self.assertTrue(row.data(0, self.ui.ROLE)["binding"].disabled)
+        self.assertFalse(row.icon(0).isNull())                  # marked with the pause icon
+        self.assertTrue(self.w.dirty)                           # saved with Save, like other binding edits
+        self.w.save()
+        self.assertTrue(next(b for b in self.disk().bindings if b.id == "factorio_forward").disabled)
+
+
 class LabelColumnTests(AppTest):
     def test_label_column_edits_save_instantly(self):
         self.pick("Factorio")

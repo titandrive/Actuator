@@ -38,6 +38,9 @@ FOLDER_LINE = re.compile(r"^\s*#\s*actuator:folder\s+(.+?)\s*=\s*(.*?)\s*$")
 # A game: matched by its class, its Steam window and inside gamescope. "= id" is its Steam app id.
 GAME_LINE = re.compile(r"^\s*#\s*actuator:game\s+(.+?)\s*(?:=\s*(\d*)\s*)?$")
 GAMESCOPE_LINE = re.compile(r"^\s*#\s*actuator:gamescope\s+(.+?)\s*$")  # older name for a game
+# A switched-off binding is kept as commented-out YAML between these lines, which InputActions skips.
+DISABLED_START = re.compile(r"^\s*#\s*actuator:disabled\s+(\w+)\s*$")
+DISABLED_END = re.compile(r"^\s*#\s*actuator:end\s*$")
 PREF_LINE = re.compile(r"^\s*#\s*actuator:pref\s+(\S+)\s*=\s*(.*?)\s*$")  # Actuator's own options
 WINDOW_CLASS = re.compile(r"^\$window_class\s*(==|matches)\s*(.+)$")
 
@@ -57,6 +60,7 @@ class Binding:
     scope: str  # "global", "app" or "custom"
     app: str | None  # lowercase app key when scope == "app"
     button: str | None  # Button.src when this binding is a mouse button
+    disabled: bool = False  # switched off: kept in the file as a commented-out block
 
     @property
     def id(self) -> str:
@@ -80,6 +84,7 @@ class Config:
     device_types: dict[str, str] = field(default_factory=dict)  # named device -> mouse/touchpad/...
     labels: dict[str, str] = field(default_factory=dict)  # binding id -> the user's note
     prefs: dict[str, str] = field(default_factory=dict)  # Actuator's options, when stored in the config
+    disabled: dict[str, list] = field(default_factory=dict)  # section -> switched-off bindings' data
     games: dict[str, str] = field(default_factory=dict)  # game app -> its Steam app id ("" if none)
 
     @property
@@ -192,8 +197,29 @@ class Config:
 
     def remove_bindings(self, bindings: list[Binding]):
         # By position, highest first, so equal-looking bindings can't be confused.
-        for b in sorted(bindings, key=lambda b: (b.section, b.index), reverse=True):
-            del self.data[b.section]["gestures"][b.index]
+        for b in sorted(bindings, key=lambda b: (b.disabled, b.section, b.index), reverse=True):
+            if b.disabled:
+                del self.disabled[b.section][b.index]
+            else:
+                del self.data[b.section]["gestures"][b.index]
+        self.reindex()
+
+    def set_disabled(self, bindings: list[Binding], off: bool):
+        """Switch bindings off (moved out of the live config, kept as a commented-out block) or
+        back on."""
+        moving = [b for b in bindings if b.disabled != off]
+        datas = [(b.section, b.data) for b in moving]
+        self.remove_bindings(moving)
+        for section, data in datas:
+            if off:
+                self.disabled.setdefault(section, []).append(data)
+            else:
+                body = self.data.get(section)
+                if not isinstance(body, dict):
+                    body = self.data[section] = {}
+                if not isinstance(body.get("gestures"), list):
+                    body["gestures"] = []
+                body["gestures"].append(data)
         self.reindex()
 
     def set_label(self, binding_id: str, text: str):
@@ -214,7 +240,9 @@ class Config:
         buttons: dict[str, Button] = {}
         for section in DEVICES.values():
             gestures = (self.data.get(section) or {}).get("gestures") or []
-            for i, g in enumerate(gestures):
+            sources = [(i, g, False) for i, g in enumerate(gestures)]
+            sources += [(i, g, True) for i, g in enumerate(self.disabled.get(section) or [])]
+            for i, g, off in sources:
                 if not isinstance(g, dict):
                     continue
                 scope, app = parse_scope(g.get("conditions"))
@@ -239,7 +267,7 @@ class Config:
                     if key in self.button_names or "mouse" in str(g.get("id", "")):
                         button = key
                         buttons.setdefault(key, Button(key, self.button_names.get(key, key), "shortcut"))
-                self.bindings.append(Binding(section, i, g, scope, app, button))
+                self.bindings.append(Binding(section, i, g, scope, app, button, off))
         # Named buttons with no bindings yet still belong in the list.
         for src, name in self.button_names.items():
             buttons.setdefault(src, Button(src, name, "shortcut" if "+" in src else "mouse"))
@@ -315,9 +343,23 @@ def loads(text: str, path: Path | None = None) -> Config:
             config.games.setdefault(m.group(1), "")
         elif m := PREF_LINE.match(line):
             config.prefs[m.group(1)] = m.group(2)
+    # Switched-off bindings: commented-out YAML between the disabled markers, one block per section.
+    plain_lines, block, section = [], None, None
+    for line in text.splitlines():
+        if m := DISABLED_START.match(line):
+            block, section = [], m.group(1)
+        elif block is not None and DISABLED_END.match(line):
+            items = YAML(typ="rt").load("\n".join(block)) or []
+            config.disabled.setdefault(section, []).extend(g for g in items if isinstance(g, dict))
+            plain_lines += block  # their notes are read below, like any binding's
+            block = None
+        elif block is not None:
+            block.append(re.sub(r"^\s*# ?", "", line, count=1))
+        else:
+            plain_lines.append(line)
     # Notes: a "# Note:" comment applies to the next binding (its "- id:" line).
     pending = None
-    for line in text.splitlines():
+    for line in plain_lines:
         if m := LABEL_LINE.match(line):
             pending = m.group(1)
         elif m := ID_LINE.match(line):

@@ -75,6 +75,9 @@ def changes(current: cfg.Config, other: cfg.Config) -> dict[str, list[tuple[str,
     for key in sorted(set(now) | set(then), key=lambda k: (k[0] != "global", str(k[1]).lower())):
         a, b = now.get(key), then.get(key)
         if a and b:
+            if a.disabled != b.disabled:  # switched on or off
+                groups.setdefault(_where(b), []).append(
+                    ("~", _label(other, b), "off" if a.disabled else "on", "off" if b.disabled else "on"))
             if d.plain(a.data) == d.plain(b.data):
                 continue
             before, after = d.summary(a), d.summary(b)

@@ -110,9 +110,8 @@ def readme(config: cfg.Config) -> str:
     from . import describe as d
 
     def label(b):
-        if b.button:
-            return config.button_names.get(b.button) or d.button_label(b.button)
-        return d.gesture_title(b.data)
+        name = config.button_names.get(b.button) or d.button_label(b.button) if b.button else d.gesture_title(b.data)
+        return f"{name} (disabled)" if b.disabled else name
 
     def extra(b):
         parts = conds.split(b.data.get("conditions"))

@@ -166,6 +166,39 @@ class SavingTests(TempConfig):
         self.assertEqual(cfg.load(self.path).bindings, [])
 
 
+class DisableTests(TempConfig):
+    def test_disabled_binding_is_kept_commented_out(self):
+        c = cfg.load(self.path)
+        n = len(c.bindings)
+        c.set_label("factorio_forward", "Open inventory")
+        c.set_disabled([b for b in c.bindings if b.id == "factorio_forward"], True)
+        writer.save(c)
+        text = self.path.read_text()
+        self.assertIn("  # actuator:disabled mouse", text)
+        self.assertIn("  # - id: factorio_forward", text)
+        live = cfg.loads(text)
+        self.assertNotIn("factorio_forward", [g.get("id") for g in live.data["mouse"]["gestures"]])  # InputActions skips it
+        again = cfg.load(self.path)
+        off = next(b for b in again.bindings if b.id == "factorio_forward")
+        self.assertEqual(len(again.bindings), n)
+        self.assertTrue(off.disabled)
+        self.assertEqual((off.app, off.button), ("factorio", "forward"))         # still that app's button
+        self.assertEqual(again.labels["factorio_forward"], "Open inventory")     # its note too
+        again.set_disabled([off], False)
+        writer.save(again)
+        back = cfg.load(self.path)
+        self.assertFalse(any(b.disabled for b in back.bindings))
+        self.assertIn("factorio_forward", [g.get("id") for g in back.data["mouse"]["gestures"]])
+        self.assertNotIn("actuator:disabled", self.path.read_text())
+
+    def test_restore_preview_says_on_or_off(self):
+        c = cfg.load(self.path)
+        other = cfg.load(self.path)
+        other.set_disabled([b for b in other.bindings if b.id == "factorio_forward"], True)
+        lines = [x for items in diffing.changes(c, other).values() for x in items]
+        self.assertIn(("on", "off"), [(x[2], x[3]) for x in lines])
+
+
 class LabelTests(TempConfig):
     def test_labels_are_comments_above_their_binding(self):
         c = cfg.load(self.path)

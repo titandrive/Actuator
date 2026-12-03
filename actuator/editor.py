@@ -1031,7 +1031,7 @@ class BindingEditor(QWidget):
         self.binding = b
         g = b.data
         t = str(g.get("type", ""))
-        self.title.setText(title)
+        self.title.setText(title + ("  · disabled" if b.disabled else ""))
         self._shown_gesture = d.gesture_title(g)
         self.bind_button.setVisible(False)
         for w in (self.when_box, self.do_box, self.yaml_button, self.delete_button):

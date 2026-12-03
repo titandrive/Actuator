@@ -95,7 +95,7 @@ def render(config: cfg.Config) -> str:
             if key != "gestures":
                 out += _dump({key: value}, "  ")
         bindings = sorted(
-            (b for b in config.bindings if b.section == section),
+            (b for b in config.bindings if b.section == section and not b.disabled),
             key=lambda b: (_scope_order(config, b), b.index),
         )
         has_any = bindings or any(not isinstance(g, dict) for g in (body.get("gestures") or []))
@@ -113,6 +113,16 @@ def render(config: cfg.Config) -> str:
             if config.labels.get(b.id):
                 out.append(f"  # Note: {config.labels[b.id]}")
             out += _dump([d.plain(b.data)], "  ")
+        off = [b for b in config.bindings if b.section == section and b.disabled]
+        if off:
+            # Switched off in Actuator: kept here as comments, which InputActions skips.
+            out += ["", "  # Disabled in Actuator (commented out; turn back on from its right-click menu)",
+                    f"  # actuator:disabled {section}"]
+            for b in off:
+                if config.labels.get(b.id):
+                    out.append(f"  # # Note: {config.labels[b.id]}")
+                out += [f"  # {line}" if line.strip() else "  #" for line in _dump([d.plain(b.data)], "")]
+            out.append("  # actuator:end")
         unknown = [g for g in (body.get("gestures") or []) if not isinstance(g, dict)]
         if unknown:
             out += ["", "  # Not understood by Actuator, kept as is", f"  # {'-' * 74}"]
