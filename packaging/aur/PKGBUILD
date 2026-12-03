@@ -1,7 +1,7 @@
 # Maintainer: titandrive <240087026+titandrive@users.noreply.github.com>
 
 pkgname=actuator
-pkgver=0.1.8
+pkgver=0.1.9
 pkgrel=1
 pkgdesc="A GUI for configuring InputActions mouse, touchpad, touchscreen and keyboard bindings on KDE Plasma"
 arch=('any')
@@ -19,7 +19,7 @@ depends=(
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 optdepends=('git: auto-commit your config (developer mode)')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('2ac75930deec1cc0625c75b94d16f0e5276485f0b24d2aeecac085061e8baef7')
+sha256sums=('0da0f7c0b4543b592d4cefed94838d00d0dc0bbb363464c57f2790e6baeb303e')
 
 build() {
   cd "Actuator-$pkgver"
