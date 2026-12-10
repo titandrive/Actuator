@@ -334,16 +334,34 @@ class RebuildTests(AppTest):
     def test_status_and_start_explain_a_needed_rebuild(self):
         shown = []
         self.w.loaded, self.w.suspended, self.w.rebuild = False, False, ("6.8.0", "6.8.1")
+        self.patch_attr(self.ui, "needs_rebuild", lambda: ("6.8.0", "6.8.1"))  # still not rebuilt
         self.w._explain_rebuild = lambda: shown.append(True)
         self.w._update_status()
         self.assertIn("Needs rebuild", self.w.status.text())
         self.w.toggle_running()                               # Start explains instead of trying
         self.assertEqual(shown, [True])
 
+    def test_a_rebuild_since_startup_is_noticed(self):
+        shown = []
+        self.w.loaded, self.w.suspended, self.w.rebuild = False, False, ("6.8.3", "6.8.4")
+        self.w._explain_rebuild = lambda: shown.append(True)
+        self.patch_attr(self.ui, "needs_rebuild", lambda: None)        # rebuilt in the meantime
+        self.patch_attr(self.ui, "load_effect", lambda: (True, "true"))
+        self.w.toggle_running()                                       # Start: checks again, then loads
+        self.assertEqual(shown, [])
+        self.assertIsNone(self.w.rebuild)
+
+    def test_no_config_issues_while_not_loaded(self):
+        self.w.loaded = False
+        self.w._check_issues()
+        self.assertEqual(self.w._issues, "")
+        self.assertFalse(self.w.issues_action.isVisible())
+
     def test_clicking_the_problem_explains_it(self):
         from PySide6.QtTest import QTest
         shown = []
         self.w.loaded, self.w.suspended, self.w.rebuild = False, False, ("6.8.0", "6.8.1")
+        self.patch_attr(self.ui, "needs_rebuild", lambda: ("6.8.0", "6.8.1"))  # still not rebuilt
         self.w._explain_rebuild = lambda: shown.append("rebuild")
         self.w._show_issues = lambda: shown.append("issues")
         self.w._issues = "206:7: error: something"

@@ -1440,17 +1440,32 @@ class MainWindow(QMainWindow):
                 self._show_issues()
                 return True
             if obj is self.status and self.rebuild and not self.loaded:
-                self._explain_rebuild()
+                self.toggle_running()  # re-checks: starts it if it's been rebuilt, else explains
                 return True
         return super().eventFilter(obj, event)
+
+    def changeEvent(self, event):
+        # Coming back to the window: if InputActions wasn't running, look again, so a rebuild or
+        # a start from elsewhere shows up instead of a stale "Needs rebuild" or "Not loaded".
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and not self.loaded:
+            self.loaded = effect_loaded()
+            self.rebuild = None if self.loaded else needs_rebuild()
+            if self.loaded:
+                self.suspended = False
+                self._check_issues()
+            self._update_toggle()
+        super().changeEvent(event)
 
     def _show_issues(self):
         QMessageBox.warning(self, "Config issues",
                             f"InputActions reports problems with your config:\n\n{self._issues}")
 
     def _check_issues(self):
-        ok, out = run_ctl("config", "issues")
-        self._issues = out if ok else f"Couldn't check issues: {out}"
+        if not self.loaded:  # nothing to ask: the check would only fail to reach InputActions
+            self._issues = ""
+        else:
+            ok, out = run_ctl("config", "issues")
+            self._issues = out if ok else f"Couldn't check issues: {out}"
         self._update_status()
 
     def mark_dirty(self):
@@ -1516,7 +1531,10 @@ class MainWindow(QMainWindow):
                 self.settings.setValue("suspended_kwin_pid", kwin_pid())
         else:
             ok, out = True, ""
+            if not self.loaded:
+                self.rebuild = needs_rebuild()  # checked again: it may have been rebuilt since
             if not self.loaded and self.rebuild:
+                self._update_status()
                 self._explain_rebuild()  # it can't load until it's rebuilt for this KWin
                 return
             if not self.loaded:

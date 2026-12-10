@@ -33,6 +33,11 @@ def listen(window: MainWindow) -> QLocalServer:
         window.showNormal() if window.isMinimized() else window.show()
         window.raise_()
         window.activateWindow()
+        # A dialog open in it (like "needs rebuilding") blocks the window, so bring that up too;
+        # otherwise a dialog hidden behind other windows makes Actuator seem not to open.
+        if (modal := QApplication.activeModalWidget()) is not None:
+            modal.raise_()
+            modal.activateWindow()
     server.newConnection.connect(bring_to_front)
     return server
 
